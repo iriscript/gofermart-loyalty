@@ -31,3 +31,9 @@ type withdrawRequest struct {
 	Order string   `json:"order" binding:"required"`
 	Sum   *float64 `json:"sum" binding:"required"`
 }
+
+type withdrawalResponse struct {
+	Order       string    `json:"order"`
+	Sum         float64   `json:"sum"`
+	ProcessedAt time.Time `json:"processed_at"`
+}

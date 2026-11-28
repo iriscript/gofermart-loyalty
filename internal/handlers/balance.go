@@ -65,5 +65,30 @@ func (h *BalanceHandler) Withdraw(c *gin.Context) {
 }
 
 func (h *BalanceHandler) ListWithdrawals(c *gin.Context) {
-	c.Status(http.StatusNotImplemented)
+	userID, ok := middleware.UserIDFromContext(c)
+	if !ok {
+		c.Status(http.StatusInternalServerError)
+		return
+	}
+
+	withdrawals, err := h.balance.ListWithdrawals(c.Request.Context(), userID)
+	if err != nil {
+		c.Status(http.StatusInternalServerError)
+		return
+	}
+	if len(withdrawals) == 0 {
+		c.Status(http.StatusNoContent)
+		return
+	}
+
+	response := make([]withdrawalResponse, 0, len(withdrawals))
+	for _, withdrawal := range withdrawals {
+		response = append(response, withdrawalResponse{
+			Order:       withdrawal.OrderNumber,
+			Sum:         withdrawal.Sum,
+			ProcessedAt: withdrawal.ProcessedAt,
+		})
+	}
+
+	c.JSON(http.StatusOK, response)
 }

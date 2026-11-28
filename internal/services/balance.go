@@ -18,6 +18,7 @@ var (
 type BalanceRepository interface {
 	Get(ctx context.Context, userID int64) (models.Balance, error)
 	Withdraw(ctx context.Context, userID int64, orderNumber string, sum float64) error
+	ListWithdrawals(ctx context.Context, userID int64) ([]models.Withdrawal, error)
 }
 
 type BalanceService struct {
@@ -56,4 +57,13 @@ func (s *BalanceService) Withdraw(ctx context.Context, userID int64, orderNumber
 	default:
 		return fmt.Errorf("withdraw: %w", err)
 	}
+}
+
+func (s *BalanceService) ListWithdrawals(ctx context.Context, userID int64) ([]models.Withdrawal, error) {
+	withdrawals, err := s.repo.ListWithdrawals(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list withdrawals: %w", err)
+	}
+
+	return withdrawals, nil
 }

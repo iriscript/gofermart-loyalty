@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -73,4 +74,29 @@ func (r *BalanceRepository) Withdraw(ctx context.Context, userID int64, orderNum
 	}
 
 	return nil
+}
+
+func (r *BalanceRepository) ListWithdrawals(ctx context.Context, userID int64) ([]models.Withdrawal, error) {
+	const query = `
+		SELECT order_number, sum, processed_at
+		FROM withdrawals
+		WHERE user_id = $1
+		ORDER BY processed_at DESC`
+
+	rows, err := r.pool.Query(ctx, query, userID)
+	if err != nil {
+		return nil, fmt.Errorf("select user withdrawals: %w", err)
+	}
+
+	withdrawals, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Withdrawal, error) {
+		var withdrawal models.Withdrawal
+		err := row.Scan(&withdrawal.OrderNumber, &withdrawal.Sum, &withdrawal.ProcessedAt)
+		withdrawal.UserID = userID
+		return withdrawal, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("scan user withdrawals: %w", err)
+	}
+
+	return withdrawals, nil
 }
