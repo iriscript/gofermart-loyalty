@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/iriscript/gofermart-loyalty/internal/models"
 	"github.com/jackc/pgerrcode"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -58,4 +60,29 @@ func (r *OrderRepository) ownerOf(ctx context.Context, number string) (int64, er
 	}
 
 	return ownerID, nil
+}
+
+func (r *OrderRepository) ListByUser(ctx context.Context, userID int64) ([]models.Order, error) {
+	const query = `
+		SELECT number, status, accrual, uploaded_at
+		FROM orders
+		WHERE user_id = $1
+		ORDER BY uploaded_at DESC`
+
+	rows, err := r.pool.Query(ctx, query, userID)
+	if err != nil {
+		return nil, fmt.Errorf("select user orders: %w", err)
+	}
+
+	orders, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Order, error) {
+		var order models.Order
+		err := row.Scan(&order.Number, &order.Status, &order.Accrual, &order.UploadedAt)
+		order.UserID = userID
+		return order, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("scan user orders: %w", err)
+	}
+
+	return orders, nil
 }

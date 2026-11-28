@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/iriscript/gofermart-loyalty/internal/luhn"
+	"github.com/iriscript/gofermart-loyalty/internal/models"
 	"github.com/iriscript/gofermart-loyalty/internal/storage/postgres"
 )
 
@@ -17,6 +18,7 @@ var (
 
 type OrderRepository interface {
 	Create(ctx context.Context, userID int64, number string) error
+	ListByUser(ctx context.Context, userID int64) ([]models.Order, error)
 }
 
 type OrderService struct {
@@ -45,4 +47,13 @@ func (s *OrderService) Create(ctx context.Context, userID int64, number string) 
 	default:
 		return fmt.Errorf("create order: %w", err)
 	}
+}
+
+func (s *OrderService) List(ctx context.Context, userID int64) ([]models.Order, error) {
+	orders, err := s.repo.ListByUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list orders: %w", err)
+	}
+
+	return orders, nil
 }

@@ -5,13 +5,22 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/iriscript/gofermart-loyalty/internal/middleware"
+	"github.com/iriscript/gofermart-loyalty/internal/models"
 	"github.com/iriscript/gofermart-loyalty/internal/services"
 )
 
 const maxOrderNumberBytes = 1 << 10
+
+type orderResponse struct {
+	Number     string             `json:"number"`
+	Status     models.OrderStatus `json:"status"`
+	Accrual    *float64           `json:"accrual,omitempty"`
+	UploadedAt time.Time          `json:"uploaded_at"`
+}
 
 type OrderHandler struct {
 	orders *services.OrderService
@@ -58,5 +67,31 @@ func (h *OrderHandler) CreateOrder(c *gin.Context) {
 }
 
 func (h *OrderHandler) ListOrders(c *gin.Context) {
-	c.Status(http.StatusNotImplemented)
+	userID, ok := middleware.UserIDFromContext(c)
+	if !ok {
+		c.Status(http.StatusInternalServerError)
+		return
+	}
+
+	orders, err := h.orders.List(c.Request.Context(), userID)
+	if err != nil {
+		c.Status(http.StatusInternalServerError)
+		return
+	}
+	if len(orders) == 0 {
+		c.Status(http.StatusNoContent)
+		return
+	}
+
+	response := make([]orderResponse, 0, len(orders))
+	for _, order := range orders {
+		response = append(response, orderResponse{
+			Number:     order.Number,
+			Status:     order.Status,
+			Accrual:    order.Accrual,
+			UploadedAt: order.UploadedAt,
+		})
+	}
+
+	c.JSON(http.StatusOK, response)
 }
