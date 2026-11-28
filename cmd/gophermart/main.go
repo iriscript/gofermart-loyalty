@@ -1,3 +1,7 @@
 package main
 
-func main() {}
+func main() {
+	if err := Run(); err != nil {
+		panic(err)
+	}
+}
