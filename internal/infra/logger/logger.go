@@ -15,5 +15,5 @@ func InitLogger(cfg *configs.Configuration) {
 		lvl = zerolog.InfoLevel
 	}
 	zerolog.SetGlobalLevel(lvl)
-	log.Info().Str("level", lvl.String()).Msg("logger initialized")
+	log.Info().Str("log_level", lvl.String()).Msg("logger initialized")
 }

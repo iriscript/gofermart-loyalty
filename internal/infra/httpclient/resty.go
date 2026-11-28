@@ -16,7 +16,7 @@ func GetScoringSystemClient() *resty.Client {
 }
 
 func CloseScoringSystemClient() error {
-	if scoringSystemClient != nil {
+	if scoringSystemClient == nil {
 		return nil
 	}
 

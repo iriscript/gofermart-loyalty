@@ -4,12 +4,17 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
+	"github.com/iriscript/gofermart-loyalty/internal/auth"
 	"github.com/iriscript/gofermart-loyalty/internal/configs"
+	"github.com/iriscript/gofermart-loyalty/internal/handlers"
 	"github.com/iriscript/gofermart-loyalty/internal/infra/httpclient"
 	"github.com/iriscript/gofermart-loyalty/internal/infra/logger"
+	"github.com/iriscript/gofermart-loyalty/internal/middleware"
 	"github.com/iriscript/gofermart-loyalty/internal/router"
+	"github.com/iriscript/gofermart-loyalty/internal/services"
+	"github.com/iriscript/gofermart-loyalty/internal/storage/postgres"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
@@ -23,29 +28,55 @@ type Server interface {
 type server struct {
 	config *configs.Configuration
 	srv    *http.Server
+	pool   *pgxpool.Pool
 }
 
-func New(cfg *configs.Configuration) (s Server, err error) {
+func New(cfg *configs.Configuration) (Server, error) {
 	logger.InitLogger(cfg)
 
-	err = httpclient.InitScoringSystemClient(cfg)
-	if err != nil {
+	if cfg.UsesDefaultJWTSecret {
+		log.Warn().Msg("JWT_SECRET is not set, using built-in development secret")
+	}
+
+	if err := httpclient.InitScoringSystemClient(cfg); err != nil {
 		log.Err(err).Msg("failed to init resty client")
 		return nil, err
 	}
 	log.Info().Msg("resty client initialized successfully")
 
-	handler := router.InitRouter(cfg)
-	portStr := ":" + strconv.Itoa(cfg.Server.Port)
+	if err := postgres.RunMigrations(cfg.Server.DatabaseURI); err != nil {
+		log.Err(err).Msg("failed to apply migrations")
+		return nil, err
+	}
+	log.Info().Msg("migrations applied successfully")
+
+	pool, err := postgres.NewPool(context.Background(), cfg.Server.DatabaseURI)
+	if err != nil {
+		log.Err(err).Msg("failed to init database pool")
+		return nil, err
+	}
+	log.Info().Msg("database pool initialized successfully")
+
+	tokens := auth.NewTokenManager(cfg.Server.JWTSecret, cfg.Server.JWTTTL)
+	userService := services.NewUserService(postgres.NewUserRepository(pool), tokens)
+
+	handler := router.InitRouter(router.Handlers{
+		User:    handlers.NewUserHandler(userService),
+		Order:   handlers.NewOrderHandler(cfg),
+		Balance: handlers.NewBalanceHandler(cfg),
+		Auth:    middleware.Auth(tokens),
+	})
+
 	httpServer := &http.Server{
-		Addr:    portStr,
+		Addr:    cfg.Server.RunAddress,
 		Handler: handler,
 	}
 
 	return &server{
 		config: cfg,
 		srv:    httpServer,
-	}, err
+		pool:   pool,
+	}, nil
 }
 
 func (s *server) Start() <-chan error {
@@ -81,6 +112,17 @@ func (s *server) Stop() error {
 	})
 
 	_ = eg.Wait()
+
+	if s.pool != nil {
+		s.pool.Close()
+		log.Info().Msg("database pool closed")
+	}
+
+	if err := httpclient.CloseScoringSystemClient(); err != nil {
+		log.Warn().Err(err).Msg("failed to close scoring system client")
+	} else {
+		log.Info().Msg("scoring system client closed")
+	}
 
 	if errServer != nil {
 		log.Warn().Dict(

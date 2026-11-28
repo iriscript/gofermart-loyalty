@@ -2,32 +2,36 @@ package router
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/iriscript/gofermart-loyalty/internal/configs"
 	"github.com/iriscript/gofermart-loyalty/internal/handlers"
 )
 
-func InitRouter(cfg *configs.Configuration) *gin.Engine {
+type Handlers struct {
+	User    *handlers.UserHandler
+	Order   *handlers.OrderHandler
+	Balance *handlers.BalanceHandler
+	Auth    gin.HandlerFunc
+}
+
+func InitRouter(h Handlers) *gin.Engine {
 	r := gin.Default()
 
-	registerRoutes(r, cfg)
+	registerRoutes(r, h)
 
 	return r
 }
 
-func registerRoutes(r *gin.Engine, cfg *configs.Configuration) {
-	userHandler := handlers.NewUserHandler(cfg)
-	orderHandler := handlers.NewOrderHandler(cfg)
-	balanceHandler := handlers.NewBalanceHandler(cfg)
-
+func registerRoutes(r *gin.Engine, h Handlers) {
 	api := r.Group("/api/user")
 
-	api.POST("/register", userHandler.Register)
-	api.POST("/login", userHandler.Login)
+	api.POST("/register", h.User.Register)
+	api.POST("/login", h.User.Login)
 
-	api.POST("/orders", orderHandler.CreateOrder)
-	api.GET("/orders", orderHandler.ListOrders)
+	secured := api.Group("", h.Auth)
 
-	api.GET("/balance", balanceHandler.GetBalance)
-	api.POST("/balance/withdraw", balanceHandler.Withdraw)
-	api.GET("/withdrawals", balanceHandler.ListWithdrawals)
+	secured.POST("/orders", h.Order.CreateOrder)
+	secured.GET("/orders", h.Order.ListOrders)
+
+	secured.GET("/balance", h.Balance.GetBalance)
+	secured.POST("/balance/withdraw", h.Balance.Withdraw)
+	secured.GET("/withdrawals", h.Balance.ListWithdrawals)
 }
