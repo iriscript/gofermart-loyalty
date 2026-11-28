@@ -5,22 +5,13 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/iriscript/gofermart-loyalty/internal/middleware"
-	"github.com/iriscript/gofermart-loyalty/internal/models"
 	"github.com/iriscript/gofermart-loyalty/internal/services"
 )
 
 const maxOrderNumberBytes = 1 << 10
-
-type orderResponse struct {
-	Number     string             `json:"number"`
-	Status     models.OrderStatus `json:"status"`
-	Accrual    *float64           `json:"accrual,omitempty"`
-	UploadedAt time.Time          `json:"uploaded_at"`
-}
 
 type OrderHandler struct {
 	orders *services.OrderService

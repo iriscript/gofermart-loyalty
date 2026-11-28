@@ -9,15 +9,6 @@ import (
 	"github.com/iriscript/gofermart-loyalty/internal/services"
 )
 
-type credentialsRequest struct {
-	Login    string `json:"login" binding:"required"`
-	Password string `json:"password" binding:"required"`
-}
-
-type tokenResponse struct {
-	Token string `json:"token"`
-}
-
 type UserHandler struct {
 	users *services.UserService
 }

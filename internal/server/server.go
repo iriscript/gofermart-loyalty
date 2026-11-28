@@ -60,11 +60,12 @@ func New(cfg *configs.Configuration) (Server, error) {
 	tokens := auth.NewTokenManager(cfg.Server.JWTSecret, cfg.Server.JWTTTL)
 	userService := services.NewUserService(postgres.NewUserRepository(pool), tokens)
 	orderService := services.NewOrderService(postgres.NewOrderRepository(pool))
+	balanceService := services.NewBalanceService(postgres.NewBalanceRepository(pool))
 
 	handler := router.InitRouter(router.Handlers{
 		User:    handlers.NewUserHandler(userService),
 		Order:   handlers.NewOrderHandler(orderService),
-		Balance: handlers.NewBalanceHandler(cfg),
+		Balance: handlers.NewBalanceHandler(balanceService),
 		Auth:    middleware.Auth(tokens),
 	})
 
