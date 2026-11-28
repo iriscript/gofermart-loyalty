@@ -11,8 +11,9 @@ import (
 )
 
 var (
-	ErrInsufficientFunds    = errors.New("insufficient funds")
-	ErrInvalidWithdrawalSum = errors.New("invalid withdrawal sum")
+	ErrInsufficientFunds           = errors.New("insufficient funds")
+	ErrInvalidWithdrawalSum        = errors.New("invalid withdrawal sum")
+	ErrWithdrawalAlreadyRegistered = errors.New("withdrawal for this order is already registered")
 )
 
 type BalanceRepository interface {
@@ -54,6 +55,8 @@ func (s *BalanceService) Withdraw(ctx context.Context, userID int64, orderNumber
 		return nil
 	case errors.Is(err, postgres.ErrInsufficientFunds):
 		return ErrInsufficientFunds
+	case errors.Is(err, postgres.ErrWithdrawalAlreadyRegistered):
+		return ErrWithdrawalAlreadyRegistered
 	default:
 		return fmt.Errorf("withdraw: %w", err)
 	}

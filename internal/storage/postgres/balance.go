@@ -2,10 +2,13 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -44,6 +47,13 @@ func (r *BalanceRepository) Withdraw(ctx context.Context, userID int64, orderNum
 		WHERE id = $1
 		FOR UPDATE`
 
+	const existsQuery = `
+		SELECT EXISTS (
+			SELECT 1
+			FROM withdrawals
+			WHERE order_number = $1
+		)`
+
 	const insertQuery = `
 		INSERT INTO withdrawals (order_number, user_id, sum)
 		SELECT $2, $1, $3::numeric
@@ -61,8 +71,20 @@ func (r *BalanceRepository) Withdraw(ctx context.Context, userID int64, orderNum
 		return fmt.Errorf("lock user row: %w", err)
 	}
 
+	var exists bool
+	if err := tx.QueryRow(ctx, existsQuery, orderNumber).Scan(&exists); err != nil {
+		return fmt.Errorf("check registered withdrawal: %w", err)
+	}
+	if exists {
+		return ErrWithdrawalAlreadyRegistered
+	}
+
 	tag, err := tx.Exec(ctx, insertQuery, userID, orderNumber, sum)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.UniqueViolation {
+			return ErrWithdrawalAlreadyRegistered
+		}
 		return fmt.Errorf("insert withdrawal: %w", err)
 	}
 	if tag.RowsAffected() == 0 {

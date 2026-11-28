@@ -3,8 +3,11 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
+	"github.com/go-resty/resty/v2"
+	"github.com/iriscript/gofermart-loyalty/internal/accrual"
 	"github.com/iriscript/gofermart-loyalty/internal/auth"
 	"github.com/iriscript/gofermart-loyalty/internal/configs"
 	"github.com/iriscript/gofermart-loyalty/internal/handlers"
@@ -15,9 +18,7 @@ import (
 	"github.com/iriscript/gofermart-loyalty/internal/services"
 	"github.com/iriscript/gofermart-loyalty/internal/storage/postgres"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
-	"golang.org/x/sync/errgroup"
 )
 
 type Server interface {
@@ -26,9 +27,13 @@ type Server interface {
 }
 
 type server struct {
-	config *configs.Configuration
-	srv    *http.Server
-	pool   *pgxpool.Pool
+	config       *configs.Configuration
+	srv          *http.Server
+	pool         *pgxpool.Pool
+	scoring      *resty.Client
+	worker       *accrual.Worker
+	workerCancel context.CancelFunc
+	workerDone   chan struct{}
 }
 
 func New(cfg *configs.Configuration) (Server, error) {
@@ -38,11 +43,7 @@ func New(cfg *configs.Configuration) (Server, error) {
 		log.Warn().Msg("JWT_SECRET is not set, using built-in development secret")
 	}
 
-	if err := httpclient.InitScoringSystemClient(cfg); err != nil {
-		log.Err(err).Msg("failed to init resty client")
-		return nil, err
-	}
-	log.Info().Msg("resty client initialized successfully")
+	scoring := httpclient.NewScoringSystem(cfg.ScoringSystem.Address, cfg.ScoringSystem.DebugMode)
 
 	if err := postgres.RunMigrations(cfg.Server.DatabaseURI); err != nil {
 		log.Err(err).Msg("failed to apply migrations")
@@ -59,7 +60,8 @@ func New(cfg *configs.Configuration) (Server, error) {
 
 	tokens := auth.NewTokenManager(cfg.Server.JWTSecret, cfg.Server.JWTTTL)
 	userService := services.NewUserService(postgres.NewUserRepository(pool), tokens)
-	orderService := services.NewOrderService(postgres.NewOrderRepository(pool))
+	orderRepo := postgres.NewOrderRepository(pool)
+	orderService := services.NewOrderService(orderRepo)
 	balanceService := services.NewBalanceService(postgres.NewBalanceRepository(pool))
 
 	handler := router.InitRouter(router.Handlers{
@@ -75,14 +77,27 @@ func New(cfg *configs.Configuration) (Server, error) {
 	}
 
 	return &server{
-		config: cfg,
-		srv:    httpServer,
-		pool:   pool,
+		config:  cfg,
+		srv:     httpServer,
+		pool:    pool,
+		scoring: scoring,
+		worker:  newAccrualWorker(cfg, scoring, orderRepo),
 	}, nil
 }
 
 func (s *server) Start() <-chan error {
 	ch := make(chan error, 1)
+
+	if s.worker != nil {
+		workerCtx, cancel := context.WithCancel(context.Background())
+		s.workerCancel = cancel
+		s.workerDone = make(chan struct{})
+
+		go func() {
+			defer close(s.workerDone)
+			s.worker.Run(workerCtx)
+		}()
+	}
 
 	log.Info().
 		Str("addr", s.srv.Addr).
@@ -102,42 +117,52 @@ func (s *server) Stop() error {
 	ctx, cancel := context.WithTimeout(context.Background(), s.config.Server.StopTimeout)
 	defer cancel()
 
-	eg, ctx := errgroup.WithContext(ctx)
+	if s.workerCancel != nil {
+		s.workerCancel()
+	}
 
-	var (
-		errServer error
-	)
+	errServer := s.srv.Shutdown(ctx)
 
-	eg.Go(func() error {
-		errServer = s.srv.Shutdown(ctx)
-		return errServer
-	})
-
-	_ = eg.Wait()
+	if s.workerDone != nil {
+		select {
+		case <-s.workerDone:
+		case <-ctx.Done():
+			log.Warn().Msg("accrual worker did not stop within the shutdown timeout")
+		}
+	}
 
 	if s.pool != nil {
 		s.pool.Close()
 		log.Info().Msg("database pool closed")
 	}
 
-	if err := httpclient.CloseScoringSystemClient(); err != nil {
-		log.Warn().Err(err).Msg("failed to close scoring system client")
-	} else {
+	if s.scoring != nil {
+		s.scoring.GetClient().CloseIdleConnections()
 		log.Info().Msg("scoring system client closed")
 	}
 
 	if errServer != nil {
-		log.Warn().Dict(
-			"errors", zerolog.Dict().
-				Str("http_server", errServer.Error()),
-		).
-			Msg("server stopped with error")
-
-		return &StopServerError{
-			StopServerError: errServer,
-		}
+		log.Warn().Err(errServer).Msg("server stopped with error")
+		return fmt.Errorf("shutdown http server: %w", errServer)
 	}
 
 	log.Info().Msg("server stopped")
 	return nil
+}
+
+func newAccrualWorker(cfg *configs.Configuration, scoring *resty.Client, orders accrual.OrderRepository) *accrual.Worker {
+	if cfg.ScoringSystem.Address == "" {
+		log.Warn().Msg("ACCRUAL_SYSTEM_ADDRESS is not set, accrual worker is disabled")
+		return nil
+	}
+
+	return accrual.NewWorker(
+		accrual.NewClient(scoring),
+		orders,
+		accrual.WorkerConfig{
+			PollInterval: cfg.ScoringSystem.PollInterval,
+			BatchSize:    cfg.ScoringSystem.BatchSize,
+			Concurrency:  cfg.ScoringSystem.Concurrency,
+		},
+	)
 }

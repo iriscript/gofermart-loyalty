@@ -28,8 +28,11 @@ type ServerSettings struct {
 }
 
 type ScoringSysIntSettings struct {
-	Address   string `envconfig:"ACCRUAL_SYSTEM_ADDRESS"`
-	DebugMode bool   `envconfig:"DEBUG_MODE" default:"false"`
+	Address      string        `envconfig:"ACCRUAL_SYSTEM_ADDRESS"`
+	DebugMode    bool          `envconfig:"DEBUG_MODE" default:"false"`
+	PollInterval time.Duration `envconfig:"ACCRUAL_POLL_INTERVAL" default:"1s"`
+	BatchSize    int           `envconfig:"ACCRUAL_BATCH_SIZE" default:"20"`
+	Concurrency  int           `envconfig:"ACCRUAL_CONCURRENCY" default:"4"`
 }
 
 func NewConfiguration() (*Configuration, error) {

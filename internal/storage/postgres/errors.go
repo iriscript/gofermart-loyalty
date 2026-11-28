@@ -9,5 +9,6 @@ var (
 	ErrOrderAlreadyUploaded = errors.New("order already uploaded by this user")
 	ErrOrderOwnedByAnother  = errors.New("order already uploaded by another user")
 
-	ErrInsufficientFunds = errors.New("insufficient funds")
+	ErrInsufficientFunds           = errors.New("insufficient funds")
+	ErrWithdrawalAlreadyRegistered = errors.New("withdrawal for this order is already registered")
 )

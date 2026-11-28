@@ -1,8 +1,12 @@
 package router
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	"github.com/iriscript/gofermart-loyalty/internal/handlers"
+	"github.com/iriscript/gofermart-loyalty/internal/middleware"
+	"github.com/rs/zerolog/log"
 )
 
 type Handlers struct {
@@ -13,11 +17,28 @@ type Handlers struct {
 }
 
 func InitRouter(h Handlers) *gin.Engine {
-	r := gin.Default()
+	gin.SetMode(gin.ReleaseMode)
+
+	r := gin.New()
+	r.Use(
+		gin.CustomRecovery(recoverRequest),
+		middleware.RequestLogger(),
+		middleware.Compress(),
+	)
 
 	registerRoutes(r, h)
 
 	return r
+}
+
+func recoverRequest(c *gin.Context, recovered any) {
+	log.Error().
+		Interface("panic", recovered).
+		Str("method", c.Request.Method).
+		Str("path", c.Request.URL.Path).
+		Msg("recovered from panic")
+
+	c.AbortWithStatus(http.StatusInternalServerError)
 }
 
 func registerRoutes(r *gin.Engine, h Handlers) {
