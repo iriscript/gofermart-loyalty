@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -38,7 +39,29 @@ func (h *BalanceHandler) GetBalance(c *gin.Context) {
 }
 
 func (h *BalanceHandler) Withdraw(c *gin.Context) {
-	c.Status(http.StatusNotImplemented)
+	userID, ok := middleware.UserIDFromContext(c)
+	if !ok {
+		c.Status(http.StatusInternalServerError)
+		return
+	}
+
+	var req withdrawRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.Status(http.StatusBadRequest)
+		return
+	}
+
+	err := h.balance.Withdraw(c.Request.Context(), userID, req.Order, *req.Sum)
+	switch {
+	case err == nil:
+		c.Status(http.StatusOK)
+	case errors.Is(err, services.ErrInvalidOrderNumber), errors.Is(err, services.ErrInvalidWithdrawalSum):
+		c.Status(http.StatusUnprocessableEntity)
+	case errors.Is(err, services.ErrInsufficientFunds):
+		c.Status(http.StatusPaymentRequired)
+	default:
+		c.Status(http.StatusInternalServerError)
+	}
 }
 
 func (h *BalanceHandler) ListWithdrawals(c *gin.Context) {

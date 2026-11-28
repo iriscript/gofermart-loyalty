@@ -2,13 +2,22 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/iriscript/gofermart-loyalty/internal/luhn"
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/iriscript/gofermart-loyalty/internal/storage/postgres"
+)
+
+var (
+	ErrInsufficientFunds    = errors.New("insufficient funds")
+	ErrInvalidWithdrawalSum = errors.New("invalid withdrawal sum")
 )
 
 type BalanceRepository interface {
 	Get(ctx context.Context, userID int64) (models.Balance, error)
+	Withdraw(ctx context.Context, userID int64, orderNumber string, sum float64) error
 }
 
 type BalanceService struct {
@@ -28,4 +37,23 @@ func (s *BalanceService) Get(ctx context.Context, userID int64) (models.Balance,
 	}
 
 	return balance, nil
+}
+
+func (s *BalanceService) Withdraw(ctx context.Context, userID int64, orderNumber string, sum float64) error {
+	if !luhn.Valid(orderNumber) {
+		return ErrInvalidOrderNumber
+	}
+	if sum <= 0 {
+		return ErrInvalidWithdrawalSum
+	}
+
+	err := s.repo.Withdraw(ctx, userID, orderNumber, sum)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, postgres.ErrInsufficientFunds):
+		return ErrInsufficientFunds
+	default:
+		return fmt.Errorf("withdraw: %w", err)
+	}
 }

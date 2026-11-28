@@ -26,3 +26,8 @@ type balanceResponse struct {
 	Current   float64 `json:"current"`
 	Withdrawn float64 `json:"withdrawn"`
 }
+
+type withdrawRequest struct {
+	Order string   `json:"order" binding:"required"`
+	Sum   *float64 `json:"sum" binding:"required"`
+}

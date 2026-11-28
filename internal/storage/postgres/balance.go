@@ -8,6 +8,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+const balanceExpression = `
+	(SELECT COALESCE(SUM(accrual), 0) FROM orders WHERE user_id = $1)
+		- (SELECT COALESCE(SUM(sum), 0) FROM withdrawals WHERE user_id = $1)`
+
 type BalanceRepository struct {
 	pool *pgxpool.Pool
 }
@@ -20,17 +24,8 @@ func NewBalanceRepository(pool *pgxpool.Pool) *BalanceRepository {
 
 func (r *BalanceRepository) Get(ctx context.Context, userID int64) (models.Balance, error) {
 	const query = `
-		WITH accrued AS (
-			SELECT COALESCE(SUM(accrual), 0) AS total
-			FROM orders
-			WHERE user_id = $1
-		), withdrawn AS (
-			SELECT COALESCE(SUM(sum), 0) AS total
-			FROM withdrawals
-			WHERE user_id = $1
-		)
-		SELECT accrued.total - withdrawn.total, withdrawn.total
-		FROM accrued, withdrawn`
+		SELECT` + balanceExpression + `,
+			(SELECT COALESCE(SUM(sum), 0) FROM withdrawals WHERE user_id = $1)`
 
 	var balance models.Balance
 	err := r.pool.QueryRow(ctx, query, userID).Scan(&balance.Current, &balance.Withdrawn)
@@ -39,4 +34,43 @@ func (r *BalanceRepository) Get(ctx context.Context, userID int64) (models.Balan
 	}
 
 	return balance, nil
+}
+
+func (r *BalanceRepository) Withdraw(ctx context.Context, userID int64, orderNumber string, sum float64) error {
+	const lockQuery = `
+		SELECT 1
+		FROM users
+		WHERE id = $1
+		FOR UPDATE`
+
+	const insertQuery = `
+		INSERT INTO withdrawals (order_number, user_id, sum)
+		SELECT $2, $1, $3::numeric
+		WHERE` + balanceExpression + ` >= $3::numeric`
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin withdrawal transaction: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
+	if _, err := tx.Exec(ctx, lockQuery, userID); err != nil {
+		return fmt.Errorf("lock user row: %w", err)
+	}
+
+	tag, err := tx.Exec(ctx, insertQuery, userID, orderNumber, sum)
+	if err != nil {
+		return fmt.Errorf("insert withdrawal: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrInsufficientFunds
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit withdrawal: %w", err)
+	}
+
+	return nil
 }
