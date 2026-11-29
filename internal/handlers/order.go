@@ -13,16 +13,19 @@ import (
 
 const maxOrderNumberBytes = 1 << 10
 
+// OrderHandler serves order upload and listing.
 type OrderHandler struct {
 	orders *services.OrderService
 }
 
+// NewOrderHandler returns an OrderHandler backed by orders.
 func NewOrderHandler(orders *services.OrderService) *OrderHandler {
 	return &OrderHandler{
 		orders: orders,
 	}
 }
 
+// CreateOrder handles POST /api/user/orders, taking the order number as a plain-text body.
 func (h *OrderHandler) CreateOrder(c *gin.Context) {
 	userID, ok := middleware.UserIDFromContext(c)
 	if !ok {
@@ -57,6 +60,7 @@ func (h *OrderHandler) CreateOrder(c *gin.Context) {
 	}
 }
 
+// ListOrders handles GET /api/user/orders and answers 204 when the user has no orders.
 func (h *OrderHandler) ListOrders(c *gin.Context) {
 	userID, ok := middleware.UserIDFromContext(c)
 	if !ok {

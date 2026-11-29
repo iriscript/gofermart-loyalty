@@ -2,15 +2,21 @@ package models
 
 import "time"
 
+// OrderStatus is the processing state of an order in the accrual pipeline.
 type OrderStatus string
 
 const (
-	OrderStatusNew        OrderStatus = "NEW"
+	// OrderStatusNew means the order is accepted but not sent to the accrual system yet.
+	OrderStatusNew OrderStatus = "NEW"
+	// OrderStatusProcessing means the accrual system is still calculating the reward.
 	OrderStatusProcessing OrderStatus = "PROCESSING"
-	OrderStatusInvalid    OrderStatus = "INVALID"
-	OrderStatusProcessed  OrderStatus = "PROCESSED"
+	// OrderStatusInvalid means the accrual system rejected the order number.
+	OrderStatusInvalid OrderStatus = "INVALID"
+	// OrderStatusProcessed means the reward is calculated and final.
+	OrderStatusProcessed OrderStatus = "PROCESSED"
 )
 
+// Order is an order number uploaded by a user for accrual calculation.
 type Order struct {
 	ID         int64
 	Number     string

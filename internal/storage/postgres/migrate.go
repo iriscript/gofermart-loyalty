@@ -14,6 +14,7 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
+// RunMigrations applies all embedded migrations to the database at dsn.
 func RunMigrations(dsn string) error {
 	migrateDSN, err := toMigrateDSN(dsn)
 	if err != nil {

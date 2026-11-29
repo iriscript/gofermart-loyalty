@@ -9,16 +9,19 @@ import (
 	"github.com/iriscript/gofermart-loyalty/internal/services"
 )
 
+// BalanceHandler serves balance, withdrawal and withdrawal history requests.
 type BalanceHandler struct {
 	balance *services.BalanceService
 }
 
+// NewBalanceHandler returns a BalanceHandler backed by balance.
 func NewBalanceHandler(balance *services.BalanceService) *BalanceHandler {
 	return &BalanceHandler{
 		balance: balance,
 	}
 }
 
+// GetBalance handles GET /api/user/balance.
 func (h *BalanceHandler) GetBalance(c *gin.Context) {
 	userID, ok := middleware.UserIDFromContext(c)
 	if !ok {
@@ -38,6 +41,7 @@ func (h *BalanceHandler) GetBalance(c *gin.Context) {
 	})
 }
 
+// Withdraw handles POST /api/user/balance/withdraw.
 func (h *BalanceHandler) Withdraw(c *gin.Context) {
 	userID, ok := middleware.UserIDFromContext(c)
 	if !ok {
@@ -66,6 +70,7 @@ func (h *BalanceHandler) Withdraw(c *gin.Context) {
 	}
 }
 
+// ListWithdrawals handles GET /api/user/withdrawals and answers 204 when there were no withdrawals.
 func (h *BalanceHandler) ListWithdrawals(c *gin.Context) {
 	userID, ok := middleware.UserIDFromContext(c)
 	if !ok {

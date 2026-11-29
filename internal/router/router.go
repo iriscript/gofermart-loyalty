@@ -1,3 +1,4 @@
+// Package router wires the HTTP handlers of the loyalty service into a gin engine.
 package router
 
 import (
@@ -9,6 +10,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// Handlers collects everything InitRouter needs to register the service routes.
 type Handlers struct {
 	User    *handlers.UserHandler
 	Order   *handlers.OrderHandler
@@ -16,6 +18,7 @@ type Handlers struct {
 	Auth    gin.HandlerFunc
 }
 
+// InitRouter returns an engine serving the loyalty API with recovery, logging and compression applied.
 func InitRouter(h Handlers) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 

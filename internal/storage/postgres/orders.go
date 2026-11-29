@@ -12,16 +12,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// OrderRepository stores uploaded orders in PostgreSQL.
 type OrderRepository struct {
 	pool *pgxpool.Pool
 }
 
+// NewOrderRepository returns an OrderRepository using pool.
 func NewOrderRepository(pool *pgxpool.Pool) *OrderRepository {
 	return &OrderRepository{
 		pool: pool,
 	}
 }
 
+// Create inserts an order, distinguishing a repeated upload by the same user from one owned by another.
 func (r *OrderRepository) Create(ctx context.Context, userID int64, number string) error {
 	const query = `
 		INSERT INTO orders (number, user_id)
@@ -62,6 +65,7 @@ func (r *OrderRepository) ownerOf(ctx context.Context, number string) (int64, er
 	return ownerID, nil
 }
 
+// ListByUser returns the user's orders ordered by upload time, newest first.
 func (r *OrderRepository) ListByUser(ctx context.Context, userID int64) ([]models.Order, error) {
 	const query = `
 		SELECT number, status, accrual, uploaded_at
@@ -87,6 +91,7 @@ func (r *OrderRepository) ListByUser(ctx context.Context, userID int64) ([]model
 	return orders, nil
 }
 
+// ListPending returns up to limit unfinished orders, least recently polled first.
 func (r *OrderRepository) ListPending(ctx context.Context, limit int) ([]models.Order, error) {
 	const query = `
 		SELECT number, user_id, status, accrual, uploaded_at
@@ -112,6 +117,7 @@ func (r *OrderRepository) ListPending(ctx context.Context, limit int) ([]models.
 	return orders, nil
 }
 
+// UpdateStatus stores the status and accrual reported by the accrual system and marks the order polled.
 func (r *OrderRepository) UpdateStatus(ctx context.Context, number string, status models.OrderStatus, accrual *float64) error {
 	const query = `
 		UPDATE orders
@@ -125,6 +131,7 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, number string, statu
 	return nil
 }
 
+// MarkPolled records a poll attempt that left the order unchanged.
 func (r *OrderRepository) MarkPolled(ctx context.Context, number string) error {
 	const query = `
 		UPDATE orders

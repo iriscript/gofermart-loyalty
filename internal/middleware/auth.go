@@ -1,3 +1,4 @@
+// Package middleware provides the gin middleware used by the loyalty service.
 package middleware
 
 import (
@@ -12,6 +13,7 @@ const userIDKey = "userID"
 
 const bearerPrefix = "Bearer "
 
+// Auth rejects requests without a valid bearer token and stores the authenticated user ID in the context.
 func Auth(tokens *auth.TokenManager) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
@@ -37,6 +39,7 @@ func Auth(tokens *auth.TokenManager) gin.HandlerFunc {
 	}
 }
 
+// UserIDFromContext returns the user ID stored by Auth, reporting false when it is absent.
 func UserIDFromContext(c *gin.Context) (int64, bool) {
 	value, ok := c.Get(userIDKey)
 	if !ok {

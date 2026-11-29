@@ -1,3 +1,4 @@
+// Package configs reads the service configuration from command-line flags and environment variables.
 package configs
 
 import (
@@ -12,12 +13,14 @@ const defaultRunAddress = "localhost:8080"
 
 const devJWTSecret = "dev-insecure-jwt-secret-change-me"
 
+// Configuration is the full service configuration.
 type Configuration struct {
 	Server               ServerSettings
 	ScoringSystem        ScoringSysIntSettings
 	UsesDefaultJWTSecret bool
 }
 
+// ServerSettings configures the HTTP server, database connection and authentication.
 type ServerSettings struct {
 	RunAddress  string        `envconfig:"RUN_ADDRESS"`
 	DatabaseURI string        `envconfig:"DATABASE_URI"`
@@ -27,6 +30,7 @@ type ServerSettings struct {
 	JWTTTL      time.Duration `envconfig:"JWT_TTL" default:"24h"`
 }
 
+// ScoringSysIntSettings configures the integration with the external accrual system.
 type ScoringSysIntSettings struct {
 	Address      string        `envconfig:"ACCRUAL_SYSTEM_ADDRESS"`
 	DebugMode    bool          `envconfig:"DEBUG_MODE" default:"false"`
@@ -35,6 +39,7 @@ type ScoringSysIntSettings struct {
 	Concurrency  int           `envconfig:"ACCRUAL_CONCURRENCY" default:"4"`
 }
 
+// NewConfiguration reads the configuration from the process arguments and environment, falling back to a development JWT secret when none is set.
 func NewConfiguration() (*Configuration, error) {
 	var config Configuration
 
@@ -53,6 +58,7 @@ func NewConfiguration() (*Configuration, error) {
 	return &config, nil
 }
 
+// ParseFlags fills the run address, database URI and accrual address from args.
 func (c *Configuration) ParseFlags(name string, args []string) error {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 
@@ -63,6 +69,7 @@ func (c *Configuration) ParseFlags(name string, args []string) error {
 	return fs.Parse(args)
 }
 
+// ReadEnvVars overrides the configuration with environment variables and applies defaults.
 func (c *Configuration) ReadEnvVars() error {
 	if err := envconfig.Process("", &c.Server); err != nil {
 		return err

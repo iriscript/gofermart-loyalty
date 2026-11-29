@@ -12,16 +12,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// UserRepository stores user accounts in PostgreSQL.
 type UserRepository struct {
 	pool *pgxpool.Pool
 }
 
+// NewUserRepository returns a UserRepository using pool.
 func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
 	return &UserRepository{
 		pool: pool,
 	}
 }
 
+// Create inserts a user and returns its ID, reporting ErrLoginTaken when the login is in use.
 func (r *UserRepository) Create(ctx context.Context, login, passwordHash string) (int64, error) {
 	const query = `
 		INSERT INTO users (login, password_hash)
@@ -41,6 +44,7 @@ func (r *UserRepository) Create(ctx context.Context, login, passwordHash string)
 	return id, nil
 }
 
+// GetByLogin returns the user with the given login, reporting ErrUserNotFound when there is none.
 func (r *UserRepository) GetByLogin(ctx context.Context, login string) (models.User, error) {
 	const query = `
 		SELECT id, login, password_hash, created_at

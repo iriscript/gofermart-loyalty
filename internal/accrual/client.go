@@ -1,3 +1,4 @@
+// Package accrual polls the external accrual system and applies its results to orders.
 package accrual
 
 import (
@@ -13,40 +14,51 @@ import (
 )
 
 const (
+	// StatusRegistered means the accrual system accepted the order but has not started calculating.
 	StatusRegistered = "REGISTERED"
+	// StatusProcessing means the accrual system is calculating the reward.
 	StatusProcessing = "PROCESSING"
-	StatusInvalid    = "INVALID"
-	StatusProcessed  = "PROCESSED"
+	// StatusInvalid means the accrual system rejected the order number.
+	StatusInvalid = "INVALID"
+	// StatusProcessed means the reward is calculated and final.
+	StatusProcessed = "PROCESSED"
 )
 
 const defaultRetryAfter = time.Second
 
+// ErrOrderNotRegistered means the accrual system does not know the order number.
 var ErrOrderNotRegistered = errors.New("order is not registered in the accrual system")
 
+// TooManyRequestsError reports that the accrual system rate limit was hit and polling must pause.
 type TooManyRequestsError struct {
 	RetryAfter time.Duration
 }
 
+// Error implements the error interface.
 func (e *TooManyRequestsError) Error() string {
 	return fmt.Sprintf("accrual system rate limit exceeded, retry after %s", e.RetryAfter)
 }
 
+// OrderInfo is the accrual system's view of a single order.
 type OrderInfo struct {
 	Order   string   `json:"order"`
 	Status  string   `json:"status"`
 	Accrual *float64 `json:"accrual"`
 }
 
+// Client talks to the external accrual system over HTTP.
 type Client struct {
 	rest *resty.Client
 }
 
+// NewClient returns a Client issuing requests through rest.
 func NewClient(rest *resty.Client) *Client {
 	return &Client{
 		rest: rest,
 	}
 }
 
+// GetOrder returns the accrual system's status for number.
 func (c *Client) GetOrder(ctx context.Context, number string) (OrderInfo, error) {
 	resp, err := c.rest.R().
 		SetContext(ctx).

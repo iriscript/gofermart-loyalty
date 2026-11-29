@@ -1,5 +1,7 @@
+// Package luhn validates identifiers with the Luhn checksum algorithm.
 package luhn
 
+// Valid reports whether number has a valid Luhn checksum.
 func Valid(number string) bool {
 	if number == "" {
 		return false

@@ -13,6 +13,7 @@ type compressWriter struct {
 	zw *gzip.Writer
 }
 
+// Write compresses data, starting the gzip stream on the first non-empty write.
 func (w *compressWriter) Write(data []byte) (int, error) {
 	if len(data) == 0 {
 		return 0, nil
@@ -27,6 +28,7 @@ func (w *compressWriter) Write(data []byte) (int, error) {
 	return w.zw.Write(data)
 }
 
+// WriteString compresses s through Write.
 func (w *compressWriter) WriteString(s string) (int, error) {
 	return w.Write([]byte(s))
 }
@@ -39,6 +41,7 @@ func (w *compressWriter) close() error {
 	return w.zw.Close()
 }
 
+// Compress decompresses gzip request bodies and compresses responses for clients that accept gzip.
 func Compress() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if acceptsGzip(c.GetHeader("Content-Encoding")) {

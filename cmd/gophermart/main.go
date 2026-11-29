@@ -1,3 +1,4 @@
+// Package main starts the Gophermart loyalty service.
 package main
 
 import "github.com/rs/zerolog/log"

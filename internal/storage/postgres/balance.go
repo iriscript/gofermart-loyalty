@@ -16,16 +16,19 @@ const balanceExpression = `
 	(SELECT COALESCE(SUM(accrual), 0) FROM orders WHERE user_id = $1)
 		- (SELECT COALESCE(SUM(sum), 0) FROM withdrawals WHERE user_id = $1)`
 
+// BalanceRepository computes loyalty balances and stores withdrawals in PostgreSQL.
 type BalanceRepository struct {
 	pool *pgxpool.Pool
 }
 
+// NewBalanceRepository returns a BalanceRepository using pool.
 func NewBalanceRepository(pool *pgxpool.Pool) *BalanceRepository {
 	return &BalanceRepository{
 		pool: pool,
 	}
 }
 
+// Get computes the user's balance as total accruals minus total withdrawals.
 func (r *BalanceRepository) Get(ctx context.Context, userID int64) (models.Balance, error) {
 	const query = `
 		SELECT` + balanceExpression + `,
@@ -40,6 +43,7 @@ func (r *BalanceRepository) Get(ctx context.Context, userID int64) (models.Balan
 	return balance, nil
 }
 
+// Withdraw inserts a withdrawal in a transaction that locks the user row so the balance cannot go negative.
 func (r *BalanceRepository) Withdraw(ctx context.Context, userID int64, orderNumber string, sum float64) error {
 	const lockQuery = `
 		SELECT 1
@@ -98,6 +102,7 @@ func (r *BalanceRepository) Withdraw(ctx context.Context, userID int64, orderNum
 	return nil
 }
 
+// ListWithdrawals returns the user's withdrawals ordered by processing time, newest first.
 func (r *BalanceRepository) ListWithdrawals(ctx context.Context, userID int64) ([]models.Withdrawal, error) {
 	const query = `
 		SELECT order_number, sum, processed_at

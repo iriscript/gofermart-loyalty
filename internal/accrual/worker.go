@@ -10,24 +10,28 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
+// OrderRepository supplies unfinished orders and stores the results of polling.
 type OrderRepository interface {
 	ListPending(ctx context.Context, limit int) ([]models.Order, error)
 	UpdateStatus(ctx context.Context, number string, status models.OrderStatus, accrual *float64) error
 	MarkPolled(ctx context.Context, number string) error
 }
 
+// WorkerConfig tunes how often and how aggressively the accrual system is polled.
 type WorkerConfig struct {
 	PollInterval time.Duration
 	BatchSize    int
 	Concurrency  int
 }
 
+// Worker keeps order statuses in sync with the accrual system in the background.
 type Worker struct {
 	client *Client
 	orders OrderRepository
 	cfg    WorkerConfig
 }
 
+// NewWorker returns a Worker polling client for the orders supplied by orders.
 func NewWorker(client *Client, orders OrderRepository, cfg WorkerConfig) *Worker {
 	return &Worker{
 		client: client,
@@ -36,6 +40,7 @@ func NewWorker(client *Client, orders OrderRepository, cfg WorkerConfig) *Worker
 	}
 }
 
+// Run polls the accrual system until ctx is cancelled, pausing when the rate limit is hit.
 func (w *Worker) Run(ctx context.Context) {
 	log.Info().
 		Dur("poll_interval", w.cfg.PollInterval).

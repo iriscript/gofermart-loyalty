@@ -1,3 +1,4 @@
+// Package handlers implements the HTTP handlers of the loyalty API.
 package handlers
 
 import (
@@ -9,16 +10,19 @@ import (
 	"github.com/iriscript/gofermart-loyalty/internal/services"
 )
 
+// UserHandler serves registration and login.
 type UserHandler struct {
 	users *services.UserService
 }
 
+// NewUserHandler returns a UserHandler backed by users.
 func NewUserHandler(users *services.UserService) *UserHandler {
 	return &UserHandler{
 		users: users,
 	}
 }
 
+// Register handles POST /api/user/register and returns an access token on success.
 func (h *UserHandler) Register(c *gin.Context) {
 	req, ok := bindCredentials(c)
 	if !ok {
@@ -38,6 +42,7 @@ func (h *UserHandler) Register(c *gin.Context) {
 	respondWithToken(c, token)
 }
 
+// Login handles POST /api/user/login and returns an access token on success.
 func (h *UserHandler) Login(c *gin.Context) {
 	req, ok := bindCredentials(c)
 	if !ok {

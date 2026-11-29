@@ -1,3 +1,4 @@
+// Package server wires the service dependencies together and owns its lifecycle.
 package server
 
 import (
@@ -21,6 +22,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// Server is a running loyalty service that can be started and stopped.
 type Server interface {
 	Start() <-chan error
 	Stop() error
@@ -36,6 +38,7 @@ type server struct {
 	workerDone   chan struct{}
 }
 
+// New applies migrations, opens the database pool and assembles the HTTP server and accrual worker.
 func New(cfg *configs.Configuration) (Server, error) {
 	logger.InitLogger(cfg)
 
@@ -85,6 +88,7 @@ func New(cfg *configs.Configuration) (Server, error) {
 	}, nil
 }
 
+// Start launches the accrual worker and the HTTP server, reporting a fatal server error on the returned channel.
 func (s *server) Start() <-chan error {
 	ch := make(chan error, 1)
 
@@ -113,6 +117,7 @@ func (s *server) Start() <-chan error {
 	return ch
 }
 
+// Stop shuts down the HTTP server, the accrual worker and the database pool within the configured timeout.
 func (s *server) Stop() error {
 	ctx, cancel := context.WithTimeout(context.Background(), s.config.Server.StopTimeout)
 	defer cancel()

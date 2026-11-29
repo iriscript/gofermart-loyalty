@@ -11,6 +11,7 @@ import (
 	"github.com/iriscript/gofermart-loyalty/internal/server"
 )
 
+// Run builds the service from configuration and blocks until it is asked to shut down.
 func Run() error {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)

@@ -1,3 +1,4 @@
+// Package auth issues JWT access tokens and hashes user passwords.
 package auth
 
 import (
@@ -8,11 +9,13 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+// TokenManager issues and parses HS256 JWT access tokens.
 type TokenManager struct {
 	secret []byte
 	ttl    time.Duration
 }
 
+// NewTokenManager returns a TokenManager that signs tokens with secret and expires them after ttl.
 func NewTokenManager(secret string, ttl time.Duration) *TokenManager {
 	return &TokenManager{
 		secret: []byte(secret),
@@ -20,6 +23,7 @@ func NewTokenManager(secret string, ttl time.Duration) *TokenManager {
 	}
 }
 
+// Issue returns a token signed for userID, valid for the manager's ttl.
 func (m *TokenManager) Issue(userID int64) (string, error) {
 	now := time.Now()
 	claims := jwt.RegisteredClaims{
@@ -36,6 +40,7 @@ func (m *TokenManager) Issue(userID int64) (string, error) {
 	return signed, nil
 }
 
+// Parse verifies token and returns the user ID stored in its subject.
 func (m *TokenManager) Parse(token string) (int64, error) {
 	var claims jwt.RegisteredClaims
 
