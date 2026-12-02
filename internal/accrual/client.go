@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/go-resty/resty/v2"
+	"github.com/iriscript/gofermart-loyalty/internal/points"
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -25,6 +27,11 @@ const (
 )
 
 const defaultRetryAfter = time.Second
+
+const (
+	retryWaitTime    = 200 * time.Millisecond
+	retryMaxWaitTime = 2 * time.Second
+)
 
 // ErrOrderNotRegistered means the accrual system does not know the order number.
 var ErrOrderNotRegistered = errors.New("order is not registered in the accrual system")
@@ -41,9 +48,9 @@ func (e *TooManyRequestsError) Error() string {
 
 // OrderInfo is the accrual system's view of a single order.
 type OrderInfo struct {
-	Order   string   `json:"order"`
-	Status  string   `json:"status"`
-	Accrual *float64 `json:"accrual"`
+	Order   string         `json:"order"`
+	Status  string         `json:"status"`
+	Accrual *points.Points `json:"accrual"`
 }
 
 // Client talks to the external accrual system over HTTP.
@@ -51,11 +58,26 @@ type Client struct {
 	rest *resty.Client
 }
 
-// NewClient returns a Client issuing requests through rest.
-func NewClient(rest *resty.Client) *Client {
+// NewClient returns a Client issuing requests through rest, repeating a failed request up to retryCount times. A non-positive retryCount disables retries.
+func NewClient(rest *resty.Client, retryCount int) *Client {
+	if retryCount > 0 {
+		rest.SetRetryCount(retryCount).
+			SetRetryWaitTime(retryWaitTime).
+			SetRetryMaxWaitTime(retryMaxWaitTime).
+			AddRetryCondition(shouldRetry)
+	}
+
 	return &Client{
 		rest: rest,
 	}
+}
+
+func shouldRetry(resp *resty.Response, err error) bool {
+	if err != nil {
+		return true
+	}
+
+	return resp.StatusCode() >= http.StatusInternalServerError
 }
 
 // GetOrder returns the accrual system's status for number.
@@ -104,6 +126,11 @@ func retryAfter(header string) time.Duration {
 		}
 		return defaultRetryAfter
 	}
+
+	log.Warn().
+		Str("header", header).
+		Dur("fallback", defaultRetryAfter).
+		Msg("unexpected Retry-After format from accrual system")
 
 	return defaultRetryAfter
 }

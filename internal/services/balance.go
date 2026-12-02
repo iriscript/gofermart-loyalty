@@ -7,6 +7,7 @@ import (
 
 	"github.com/iriscript/gofermart-loyalty/internal/luhn"
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/iriscript/gofermart-loyalty/internal/points"
 	"github.com/iriscript/gofermart-loyalty/internal/storage/postgres"
 )
 
@@ -22,7 +23,7 @@ var (
 // BalanceRepository reads the loyalty balance and records withdrawals.
 type BalanceRepository interface {
 	Get(ctx context.Context, userID int64) (models.Balance, error)
-	Withdraw(ctx context.Context, userID int64, orderNumber string, sum float64) error
+	Withdraw(ctx context.Context, userID int64, orderNumber string, sum points.Points) error
 	ListWithdrawals(ctx context.Context, userID int64) ([]models.Withdrawal, error)
 }
 
@@ -49,7 +50,7 @@ func (s *BalanceService) Get(ctx context.Context, userID int64) (models.Balance,
 }
 
 // Withdraw validates the request and spends sum of loyalty points on orderNumber.
-func (s *BalanceService) Withdraw(ctx context.Context, userID int64, orderNumber string, sum float64) error {
+func (s *BalanceService) Withdraw(ctx context.Context, userID int64, orderNumber string, sum points.Points) error {
 	if !luhn.Valid(orderNumber) {
 		return ErrInvalidOrderNumber
 	}

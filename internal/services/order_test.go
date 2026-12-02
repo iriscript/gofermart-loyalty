@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/iriscript/gofermart-loyalty/internal/points"
 	"github.com/iriscript/gofermart-loyalty/internal/storage/postgres"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,7 +73,7 @@ func TestOrderServiceCreateUnknownRepositoryError(t *testing.T) {
 
 func TestOrderServiceList(t *testing.T) {
 	want := []models.Order{
-		{Number: validOrderNumber, Status: models.OrderStatusProcessed, Accrual: ptr(100.5), UploadedAt: time.Now()},
+		{Number: validOrderNumber, Status: models.OrderStatusProcessed, Accrual: ptr(points.Points(10050)), UploadedAt: time.Now()},
 		{Number: "79927398713", Status: models.OrderStatusNew},
 	}
 	repo := &fakeOrderRepo{

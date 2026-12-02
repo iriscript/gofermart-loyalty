@@ -46,7 +46,7 @@ func New(cfg *configs.Configuration) (Server, error) {
 		log.Warn().Msg("JWT_SECRET is not set, using built-in development secret")
 	}
 
-	scoring := httpclient.NewScoringSystem(cfg.ScoringSystem.Address, cfg.ScoringSystem.DebugMode)
+	scoring := httpclient.NewScoringSystem(cfg.ScoringSystem.Address, cfg.ScoringSystem.DebugMode, cfg.ScoringSystem.AttemptTimeout)
 
 	if err := postgres.RunMigrations(cfg.Server.DatabaseURI); err != nil {
 		log.Err(err).Msg("failed to apply migrations")
@@ -162,12 +162,13 @@ func newAccrualWorker(cfg *configs.Configuration, scoring *resty.Client, orders 
 	}
 
 	return accrual.NewWorker(
-		accrual.NewClient(scoring),
+		accrual.NewClient(scoring, cfg.ScoringSystem.RetryCount),
 		orders,
 		accrual.WorkerConfig{
 			PollInterval: cfg.ScoringSystem.PollInterval,
 			BatchSize:    cfg.ScoringSystem.BatchSize,
 			Concurrency:  cfg.ScoringSystem.Concurrency,
+			OrderTimeout: cfg.ScoringSystem.OrderTimeout,
 		},
 	)
 }

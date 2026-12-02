@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"github.com/iriscript/gofermart-loyalty/internal/points"
+)
 
 // OrderStatus is the processing state of an order in the accrual pipeline.
 type OrderStatus string
@@ -22,6 +26,6 @@ type Order struct {
 	Number     string
 	UserID     int64
 	Status     OrderStatus
-	Accrual    *float64
+	Accrual    *points.Points
 	UploadedAt time.Time
 }

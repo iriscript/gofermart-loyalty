@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/iriscript/gofermart-loyalty/internal/points"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 )
@@ -13,15 +14,19 @@ import (
 // OrderRepository supplies unfinished orders and stores the results of polling.
 type OrderRepository interface {
 	ListPending(ctx context.Context, limit int) ([]models.Order, error)
-	UpdateStatus(ctx context.Context, number string, status models.OrderStatus, accrual *float64) error
+	UpdateStatus(ctx context.Context, number string, status models.OrderStatus, accrual *points.Points) error
 	MarkPolled(ctx context.Context, number string) error
 }
+
+const defaultOrderTimeout = 5 * time.Second
 
 // WorkerConfig tunes how often and how aggressively the accrual system is polled.
 type WorkerConfig struct {
 	PollInterval time.Duration
 	BatchSize    int
 	Concurrency  int
+	// OrderTimeout bounds polling a single order, including retries, so that a stalled order does not hold a worker slot.
+	OrderTimeout time.Duration
 }
 
 // Worker keeps order statuses in sync with the accrual system in the background.
@@ -33,6 +38,10 @@ type Worker struct {
 
 // NewWorker returns a Worker polling client for the orders supplied by orders.
 func NewWorker(client *Client, orders OrderRepository, cfg WorkerConfig) *Worker {
+	if cfg.OrderTimeout <= 0 {
+		cfg.OrderTimeout = defaultOrderTimeout
+	}
+
 	return &Worker{
 		client: client,
 		orders: orders,
@@ -46,6 +55,7 @@ func (w *Worker) Run(ctx context.Context) {
 		Dur("poll_interval", w.cfg.PollInterval).
 		Int("batch_size", w.cfg.BatchSize).
 		Int("concurrency", w.cfg.Concurrency).
+		Dur("order_timeout", w.cfg.OrderTimeout).
 		Msg("accrual worker started")
 
 	ticker := time.NewTicker(w.cfg.PollInterval)
@@ -101,8 +111,15 @@ func (w *Worker) processBatch(ctx context.Context) time.Duration {
 	return 0
 }
 
+func (w *Worker) getOrder(ctx context.Context, number string) (OrderInfo, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, w.cfg.OrderTimeout)
+	defer cancel()
+
+	return w.client.GetOrder(reqCtx, number)
+}
+
 func (w *Worker) processOrder(ctx context.Context, order models.Order) error {
-	info, err := w.client.GetOrder(ctx, order.Number)
+	info, err := w.getOrder(ctx, order.Number)
 	if err != nil {
 		var rateLimit *TooManyRequestsError
 		switch {
@@ -120,8 +137,8 @@ func (w *Worker) processOrder(ctx context.Context, order models.Order) error {
 		}
 	}
 
-	status, final := mapStatus(info.Status)
-	if !final {
+	status, known := mapStatus(info.Status)
+	if !known {
 		log.Warn().Str("number", order.Number).Str("status", info.Status).Msg("unknown accrual status")
 		w.markPolled(ctx, order.Number)
 		return nil
@@ -145,7 +162,7 @@ func (w *Worker) processOrder(ctx context.Context, order models.Order) error {
 
 	event := log.Info().Str("number", order.Number).Str("status", string(status))
 	if accrual != nil {
-		event = event.Float64("accrual", *accrual)
+		event = event.Str("accrual", accrual.String())
 	}
 	event.Msg("order updated from accrual system")
 
@@ -171,7 +188,7 @@ func mapStatus(status string) (models.OrderStatus, bool) {
 	}
 }
 
-func sameAccrual(a, b *float64) bool {
+func sameAccrual(a, b *points.Points) bool {
 	if a == nil || b == nil {
 		return a == b
 	}

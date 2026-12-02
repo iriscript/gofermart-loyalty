@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/iriscript/gofermart-loyalty/internal/points"
 	"github.com/iriscript/gofermart-loyalty/internal/services"
 	"github.com/iriscript/gofermart-loyalty/internal/storage/postgres"
 	"github.com/stretchr/testify/assert"
@@ -164,7 +165,7 @@ func TestOrderHandlerListOrdersSuccess(t *testing.T) {
 	repo := &fakeOrderRepo{
 		listByUserFn: func(context.Context, int64) ([]models.Order, error) {
 			return []models.Order{
-				{Number: validOrderNumber, Status: models.OrderStatusProcessed, Accrual: ptr(729.98), UploadedAt: uploadedAt},
+				{Number: validOrderNumber, Status: models.OrderStatusProcessed, Accrual: ptr(points.Points(72998)), UploadedAt: uploadedAt},
 				{Number: "79927398713", Status: models.OrderStatusNew, UploadedAt: uploadedAt},
 			}, nil
 		},
@@ -183,7 +184,7 @@ func TestOrderHandlerListOrdersSuccess(t *testing.T) {
 	assert.Equal(t, validOrderNumber, decoded[0].Number)
 	assert.Equal(t, models.OrderStatusProcessed, decoded[0].Status)
 	require.NotNil(t, decoded[0].Accrual)
-	assert.InDelta(t, 729.98, *decoded[0].Accrual, 1e-9)
+	assert.Equal(t, points.Points(72998), *decoded[0].Accrual)
 	assert.True(t, uploadedAt.Equal(decoded[0].UploadedAt))
 
 	assert.Equal(t, models.OrderStatusNew, decoded[1].Status)
@@ -191,7 +192,7 @@ func TestOrderHandlerListOrdersSuccess(t *testing.T) {
 
 	var raw []map[string]any
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &raw))
-	assert.Contains(t, raw[0], "accrual")
+	assert.Equal(t, 729.98, raw[0]["accrual"])
 	assert.NotContains(t, raw[1], "accrual")
 	assert.Equal(t, "2026-11-29T10:20:30Z", raw[0]["uploaded_at"])
 }

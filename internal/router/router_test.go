@@ -12,6 +12,7 @@ import (
 	"github.com/iriscript/gofermart-loyalty/internal/auth"
 	"github.com/iriscript/gofermart-loyalty/internal/handlers"
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/iriscript/gofermart-loyalty/internal/points"
 	"github.com/iriscript/gofermart-loyalty/internal/services"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,12 +51,12 @@ func (stubBalanceRepo) Get(context.Context, int64) (models.Balance, error) {
 	return models.Balance{}, nil
 }
 
-func (stubBalanceRepo) Withdraw(context.Context, int64, string, float64) error {
+func (stubBalanceRepo) Withdraw(context.Context, int64, string, points.Points) error {
 	return nil
 }
 
 func (stubBalanceRepo) ListWithdrawals(context.Context, int64) ([]models.Withdrawal, error) {
-	return []models.Withdrawal{{OrderNumber: "12345678903", Sum: 10}}, nil
+	return []models.Withdrawal{{OrderNumber: "12345678903", Sum: 1000}}, nil
 }
 
 func newTestRouter(t *testing.T, authHandler gin.HandlerFunc) *gin.Engine {

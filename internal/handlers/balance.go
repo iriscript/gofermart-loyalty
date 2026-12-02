@@ -59,10 +59,10 @@ func (h *BalanceHandler) Withdraw(c *gin.Context) {
 	switch {
 	case err == nil:
 		c.Status(http.StatusOK)
-	case errors.Is(err, services.ErrInvalidOrderNumber),
-		errors.Is(err, services.ErrInvalidWithdrawalSum),
-		errors.Is(err, services.ErrWithdrawalAlreadyRegistered):
+	case errors.Is(err, services.ErrInvalidOrderNumber):
 		c.Status(http.StatusUnprocessableEntity)
+	case errors.Is(err, services.ErrInvalidWithdrawalSum):
+		c.Status(http.StatusBadRequest)
 	case errors.Is(err, services.ErrInsufficientFunds):
 		c.Status(http.StatusPaymentRequired)
 	default:

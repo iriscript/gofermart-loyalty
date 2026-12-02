@@ -5,12 +5,15 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/go-resty/resty/v2"
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/iriscript/gofermart-loyalty/internal/points"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,7 +21,7 @@ import (
 type statusUpdate struct {
 	number  string
 	status  models.OrderStatus
-	accrual *float64
+	accrual *points.Points
 }
 
 type fakeOrderRepo struct {
@@ -52,7 +55,7 @@ func (r *fakeOrderRepo) ListPending(_ context.Context, limit int) ([]models.Orde
 	return pending, err
 }
 
-func (r *fakeOrderRepo) UpdateStatus(_ context.Context, number string, status models.OrderStatus, accrual *float64) error {
+func (r *fakeOrderRepo) UpdateStatus(_ context.Context, number string, status models.OrderStatus, accrual *points.Points) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -86,14 +89,20 @@ func (r *fakeOrderRepo) snapshot() ([]statusUpdate, []string, int) {
 func newTestWorker(t *testing.T, repo OrderRepository, handler http.HandlerFunc) *Worker {
 	t.Helper()
 
+	return newConfiguredTestWorker(t, repo, handler, 0, WorkerConfig{
+		PollInterval: 10 * time.Millisecond,
+		BatchSize:    20,
+		Concurrency:  4,
+	})
+}
+
+func newConfiguredTestWorker(t *testing.T, repo OrderRepository, handler http.HandlerFunc, retryCount int, cfg WorkerConfig) *Worker {
+	t.Helper()
+
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
-	return NewWorker(
-		NewClient(resty.New().SetBaseURL(server.URL)),
-		repo,
-		WorkerConfig{PollInterval: 10 * time.Millisecond, BatchSize: 20, Concurrency: 4},
-	)
+	return NewWorker(NewClient(resty.New().SetBaseURL(server.URL), retryCount), repo, cfg)
 }
 
 func respondJSON(body string) http.HandlerFunc {
@@ -107,35 +116,35 @@ func TestMapStatus(t *testing.T) {
 	tests := []struct {
 		raw       string
 		want      models.OrderStatus
-		wantFinal bool
+		wantKnown bool
 	}{
-		{raw: StatusRegistered, want: models.OrderStatusProcessing, wantFinal: true},
-		{raw: StatusProcessing, want: models.OrderStatusProcessing, wantFinal: true},
-		{raw: StatusInvalid, want: models.OrderStatusInvalid, wantFinal: true},
-		{raw: StatusProcessed, want: models.OrderStatusProcessed, wantFinal: true},
-		{raw: "UNKNOWN", want: "", wantFinal: false},
-		{raw: "", want: "", wantFinal: false},
-		{raw: "processed", want: "", wantFinal: false},
+		{raw: StatusRegistered, want: models.OrderStatusProcessing, wantKnown: true},
+		{raw: StatusProcessing, want: models.OrderStatusProcessing, wantKnown: true},
+		{raw: StatusInvalid, want: models.OrderStatusInvalid, wantKnown: true},
+		{raw: StatusProcessed, want: models.OrderStatusProcessed, wantKnown: true},
+		{raw: "UNKNOWN", want: "", wantKnown: false},
+		{raw: "", want: "", wantKnown: false},
+		{raw: "processed", want: "", wantKnown: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {
-			status, final := mapStatus(tt.raw)
+			status, known := mapStatus(tt.raw)
 			assert.Equal(t, tt.want, status)
-			assert.Equal(t, tt.wantFinal, final)
+			assert.Equal(t, tt.wantKnown, known)
 		})
 	}
 }
 
 func TestSameAccrual(t *testing.T) {
-	one := 1.0
-	alsoOne := 1.0
-	two := 2.0
+	one := points.Points(100)
+	alsoOne := points.Points(100)
+	two := points.Points(200)
 
 	tests := []struct {
 		name string
-		a    *float64
-		b    *float64
+		a    *points.Points
+		b    *points.Points
 		want bool
 	}{
 		{name: "both nil", a: nil, b: nil, want: true},
@@ -192,7 +201,7 @@ func TestProcessBatchUpdatesProcessedOrder(t *testing.T) {
 	assert.Equal(t, number, updates[0].number)
 	assert.Equal(t, models.OrderStatusProcessed, updates[0].status)
 	require.NotNil(t, updates[0].accrual)
-	assert.InDelta(t, 729.98, *updates[0].accrual, 1e-9)
+	assert.Equal(t, points.Points(72998), *updates[0].accrual)
 	assert.Empty(t, marked)
 }
 
@@ -213,7 +222,7 @@ func TestProcessBatchDropsAccrualForNonProcessedStatus(t *testing.T) {
 func TestProcessBatchMarksPolledWhenNothingChanged(t *testing.T) {
 	const number = "12345678903"
 
-	accrual := 100.0
+	accrual := points.Points(10000)
 	repo := &fakeOrderRepo{
 		pending: []models.Order{{
 			Number:  number,
@@ -464,4 +473,118 @@ func TestSleepReturnsFalseOnCanceledContext(t *testing.T) {
 
 func TestSleepReturnsTrueAfterDelay(t *testing.T) {
 	assert.True(t, sleep(context.Background(), time.Millisecond))
+}
+
+func TestProcessBatchRecoversFromTransientServerError(t *testing.T) {
+	const number = "12345678903"
+
+	var calls atomic.Int64
+
+	repo := &fakeOrderRepo{
+		pending: []models.Order{{Number: number, Status: models.OrderStatusNew}},
+	}
+	worker := newConfiguredTestWorker(t, repo, func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"order":"12345678903","status":"PROCESSED","accrual":42}`))
+	}, 3, WorkerConfig{
+		PollInterval: 10 * time.Millisecond,
+		BatchSize:    20,
+		Concurrency:  4,
+		OrderTimeout: 2 * time.Second,
+	})
+
+	assert.Zero(t, worker.processBatch(context.Background()))
+
+	updates, marked, _ := repo.snapshot()
+	require.Len(t, updates, 1)
+	assert.Equal(t, models.OrderStatusProcessed, updates[0].status)
+	require.NotNil(t, updates[0].accrual)
+	assert.Equal(t, points.Points(4200), *updates[0].accrual)
+	assert.Empty(t, marked)
+	assert.Equal(t, int64(2), calls.Load())
+}
+
+func TestProcessBatchMarksPolledWhenOrderTimesOut(t *testing.T) {
+	const number = "12345678903"
+
+	repo := &fakeOrderRepo{
+		pending: []models.Order{{Number: number, Status: models.OrderStatusNew}},
+	}
+	worker := newConfiguredTestWorker(t, repo, func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}, 0, WorkerConfig{
+		PollInterval: 10 * time.Millisecond,
+		BatchSize:    20,
+		Concurrency:  4,
+		OrderTimeout: 50 * time.Millisecond,
+	})
+
+	ctx := context.Background()
+
+	start := time.Now()
+	assert.Zero(t, worker.processBatch(ctx))
+	assert.Less(t, time.Since(start), time.Second)
+
+	assert.NoError(t, ctx.Err())
+
+	updates, marked, _ := repo.snapshot()
+	assert.Empty(t, updates)
+	assert.Equal(t, []string{number}, marked)
+}
+
+func TestProcessBatchKeepsGoingWhenOneOrderTimesOut(t *testing.T) {
+	const slowNumber = "12345678903"
+	const fastNumber = "79927398713"
+
+	repo := &fakeOrderRepo{
+		pending: []models.Order{
+			{Number: slowNumber, Status: models.OrderStatusNew},
+			{Number: fastNumber, Status: models.OrderStatusNew},
+		},
+	}
+	worker := newConfiguredTestWorker(t, repo, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, slowNumber) {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(2 * time.Second):
+			}
+		}
+
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"order":"79927398713","status":"PROCESSED","accrual":7}`))
+	}, 0, WorkerConfig{
+		PollInterval: 10 * time.Millisecond,
+		BatchSize:    20,
+		Concurrency:  4,
+		OrderTimeout: 50 * time.Millisecond,
+	})
+
+	assert.Zero(t, worker.processBatch(context.Background()))
+
+	updates, marked, _ := repo.snapshot()
+	require.Len(t, updates, 1)
+	assert.Equal(t, fastNumber, updates[0].number)
+	assert.Equal(t, models.OrderStatusProcessed, updates[0].status)
+	assert.Equal(t, []string{slowNumber}, marked)
+}
+
+func TestNewWorkerAppliesDefaultOrderTimeout(t *testing.T) {
+	worker := NewWorker(nil, nil, WorkerConfig{})
+	assert.Equal(t, defaultOrderTimeout, worker.cfg.OrderTimeout)
+
+	worker = NewWorker(nil, nil, WorkerConfig{OrderTimeout: -time.Second})
+	assert.Equal(t, defaultOrderTimeout, worker.cfg.OrderTimeout)
+
+	worker = NewWorker(nil, nil, WorkerConfig{OrderTimeout: time.Minute})
+	assert.Equal(t, time.Minute, worker.cfg.OrderTimeout)
 }

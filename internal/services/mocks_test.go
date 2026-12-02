@@ -7,6 +7,7 @@ import (
 
 	"github.com/iriscript/gofermart-loyalty/internal/auth"
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/iriscript/gofermart-loyalty/internal/points"
 	"github.com/stretchr/testify/require"
 )
 
@@ -79,7 +80,7 @@ func (r *fakeOrderRepo) ListByUser(ctx context.Context, userID int64) ([]models.
 
 type fakeBalanceRepo struct {
 	getFn             func(ctx context.Context, userID int64) (models.Balance, error)
-	withdrawFn        func(ctx context.Context, userID int64, orderNumber string, sum float64) error
+	withdrawFn        func(ctx context.Context, userID int64, orderNumber string, sum points.Points) error
 	listWithdrawalsFn func(ctx context.Context, userID int64) ([]models.Withdrawal, error)
 
 	getCalls             int
@@ -87,7 +88,7 @@ type fakeBalanceRepo struct {
 	listWithdrawalsCalls int
 	gotUserID            int64
 	gotOrderNumber       string
-	gotSum               float64
+	gotSum               points.Points
 }
 
 func (r *fakeBalanceRepo) Get(ctx context.Context, userID int64) (models.Balance, error) {
@@ -100,7 +101,7 @@ func (r *fakeBalanceRepo) Get(ctx context.Context, userID int64) (models.Balance
 	return r.getFn(ctx, userID)
 }
 
-func (r *fakeBalanceRepo) Withdraw(ctx context.Context, userID int64, orderNumber string, sum float64) error {
+func (r *fakeBalanceRepo) Withdraw(ctx context.Context, userID int64, orderNumber string, sum points.Points) error {
 	r.withdrawCalls++
 	r.gotUserID = userID
 	r.gotOrderNumber = orderNumber

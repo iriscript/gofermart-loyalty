@@ -21,6 +21,9 @@ var allEnvVars = []string{
 	"ACCRUAL_POLL_INTERVAL",
 	"ACCRUAL_BATCH_SIZE",
 	"ACCRUAL_CONCURRENCY",
+	"ACCRUAL_ATTEMPT_TIMEOUT",
+	"ACCRUAL_ORDER_TIMEOUT",
+	"ACCRUAL_RETRY_COUNT",
 }
 
 func unsetEnvVars(t *testing.T) {
@@ -88,6 +91,9 @@ func TestReadEnvVarsDefaults(t *testing.T) {
 	assert.Equal(t, time.Second, config.ScoringSystem.PollInterval)
 	assert.Equal(t, 20, config.ScoringSystem.BatchSize)
 	assert.Equal(t, 4, config.ScoringSystem.Concurrency)
+	assert.Equal(t, 2*time.Second, config.ScoringSystem.AttemptTimeout)
+	assert.Equal(t, 5*time.Second, config.ScoringSystem.OrderTimeout)
+	assert.Equal(t, 3, config.ScoringSystem.RetryCount)
 }
 
 func TestReadEnvVarsKeepsFlagValuesWhenUnset(t *testing.T) {
@@ -115,6 +121,9 @@ func TestReadEnvVarsValues(t *testing.T) {
 	t.Setenv("ACCRUAL_POLL_INTERVAL", "250ms")
 	t.Setenv("ACCRUAL_BATCH_SIZE", "50")
 	t.Setenv("ACCRUAL_CONCURRENCY", "8")
+	t.Setenv("ACCRUAL_ATTEMPT_TIMEOUT", "750ms")
+	t.Setenv("ACCRUAL_ORDER_TIMEOUT", "30s")
+	t.Setenv("ACCRUAL_RETRY_COUNT", "0")
 
 	var config Configuration
 	require.NoError(t, config.ReadEnvVars())
@@ -130,6 +139,9 @@ func TestReadEnvVarsValues(t *testing.T) {
 	assert.Equal(t, 250*time.Millisecond, config.ScoringSystem.PollInterval)
 	assert.Equal(t, 50, config.ScoringSystem.BatchSize)
 	assert.Equal(t, 8, config.ScoringSystem.Concurrency)
+	assert.Equal(t, 750*time.Millisecond, config.ScoringSystem.AttemptTimeout)
+	assert.Equal(t, 30*time.Second, config.ScoringSystem.OrderTimeout)
+	assert.Zero(t, config.ScoringSystem.RetryCount)
 }
 
 func TestReadEnvVarsInvalidValues(t *testing.T) {
@@ -143,6 +155,9 @@ func TestReadEnvVarsInvalidValues(t *testing.T) {
 		{name: "poll interval", key: "ACCRUAL_POLL_INTERVAL", value: "sometimes"},
 		{name: "batch size", key: "ACCRUAL_BATCH_SIZE", value: "many"},
 		{name: "concurrency", key: "ACCRUAL_CONCURRENCY", value: "lots"},
+		{name: "attempt timeout", key: "ACCRUAL_ATTEMPT_TIMEOUT", value: "quickly"},
+		{name: "order timeout", key: "ACCRUAL_ORDER_TIMEOUT", value: "eventually"},
+		{name: "retry count", key: "ACCRUAL_RETRY_COUNT", value: "thrice"},
 		{name: "debug mode", key: "DEBUG_MODE", value: "maybe"},
 	}
 

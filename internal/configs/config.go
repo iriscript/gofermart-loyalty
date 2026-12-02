@@ -37,6 +37,12 @@ type ScoringSysIntSettings struct {
 	PollInterval time.Duration `envconfig:"ACCRUAL_POLL_INTERVAL" default:"1s"`
 	BatchSize    int           `envconfig:"ACCRUAL_BATCH_SIZE" default:"20"`
 	Concurrency  int           `envconfig:"ACCRUAL_CONCURRENCY" default:"4"`
+	// AttemptTimeout bounds a single HTTP attempt against the accrual system.
+	AttemptTimeout time.Duration `envconfig:"ACCRUAL_ATTEMPT_TIMEOUT" default:"2s"`
+	// OrderTimeout bounds polling one order, including retries and the pauses between them.
+	OrderTimeout time.Duration `envconfig:"ACCRUAL_ORDER_TIMEOUT" default:"5s"`
+	// RetryCount is how many times a failed request is repeated; zero disables retries.
+	RetryCount int `envconfig:"ACCRUAL_RETRY_COUNT" default:"3"`
 }
 
 // NewConfiguration reads the configuration from the process arguments and environment, falling back to a development JWT secret when none is set.

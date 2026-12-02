@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -71,14 +70,12 @@ func TestUserHandlerRegisterSuccess(t *testing.T) {
 		`{"login":"alice","password":"secret"}`)
 
 	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Empty(t, rec.Body.String())
 
-	var resp tokenResponse
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-	require.NotEmpty(t, resp.Token)
+	token := tokenFromHeader(t, rec)
+	require.NotEmpty(t, token)
 
-	assert.Equal(t, "Bearer "+resp.Token, rec.Header().Get("Authorization"))
-
-	parsedID, err := tokens.Parse(resp.Token)
+	parsedID, err := tokens.Parse(token)
 	require.NoError(t, err)
 	assert.Equal(t, userID, parsedID)
 }
@@ -128,13 +125,12 @@ func TestUserHandlerLoginSuccess(t *testing.T) {
 		`{"login":"alice","password":"`+password+`"}`)
 
 	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Empty(t, rec.Body.String())
 
-	var resp tokenResponse
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	token := tokenFromHeader(t, rec)
+	require.NotEmpty(t, token)
 
-	assert.Equal(t, "Bearer "+resp.Token, rec.Header().Get("Authorization"))
-
-	parsedID, err := tokens.Parse(resp.Token)
+	parsedID, err := tokens.Parse(token)
 	require.NoError(t, err)
 	assert.Equal(t, userID, parsedID)
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/iriscript/gofermart-loyalty/internal/auth"
+	"github.com/iriscript/gofermart-loyalty/internal/middleware"
 	"github.com/iriscript/gofermart-loyalty/internal/services"
 )
 
@@ -78,6 +79,6 @@ func bindCredentials(c *gin.Context) (credentialsRequest, bool) {
 }
 
 func respondWithToken(c *gin.Context, token string) {
-	c.Header("Authorization", "Bearer "+token)
-	c.JSON(http.StatusOK, tokenResponse{Token: token})
+	c.Header("Authorization", middleware.BearerPrefix+token)
+	c.Status(http.StatusOK)
 }

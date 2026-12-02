@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/iriscript/gofermart-loyalty/internal/points"
 	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -68,7 +69,7 @@ func (r *OrderRepository) ownerOf(ctx context.Context, number string) (int64, er
 // ListByUser returns the user's orders ordered by upload time, newest first.
 func (r *OrderRepository) ListByUser(ctx context.Context, userID int64) ([]models.Order, error) {
 	const query = `
-		SELECT number, status, accrual, uploaded_at
+		SELECT number, status, (accrual * 100)::bigint, uploaded_at
 		FROM orders
 		WHERE user_id = $1
 		ORDER BY uploaded_at DESC`
@@ -80,7 +81,9 @@ func (r *OrderRepository) ListByUser(ctx context.Context, userID int64) ([]model
 
 	orders, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Order, error) {
 		var order models.Order
-		err := row.Scan(&order.Number, &order.Status, &order.Accrual, &order.UploadedAt)
+		var accrualHundredths *int64
+		err := row.Scan(&order.Number, &order.Status, &accrualHundredths, &order.UploadedAt)
+		order.Accrual = toPoints(accrualHundredths)
 		order.UserID = userID
 		return order, err
 	})
@@ -94,7 +97,7 @@ func (r *OrderRepository) ListByUser(ctx context.Context, userID int64) ([]model
 // ListPending returns up to limit unfinished orders, least recently polled first.
 func (r *OrderRepository) ListPending(ctx context.Context, limit int) ([]models.Order, error) {
 	const query = `
-		SELECT number, user_id, status, accrual, uploaded_at
+		SELECT number, user_id, status, (accrual * 100)::bigint, uploaded_at
 		FROM orders
 		WHERE status IN ('NEW', 'PROCESSING')
 		ORDER BY polled_at NULLS FIRST, uploaded_at
@@ -107,7 +110,9 @@ func (r *OrderRepository) ListPending(ctx context.Context, limit int) ([]models.
 
 	orders, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.Order, error) {
 		var order models.Order
-		err := row.Scan(&order.Number, &order.UserID, &order.Status, &order.Accrual, &order.UploadedAt)
+		var accrualHundredths *int64
+		err := row.Scan(&order.Number, &order.UserID, &order.Status, &accrualHundredths, &order.UploadedAt)
+		order.Accrual = toPoints(accrualHundredths)
 		return order, err
 	})
 	if err != nil {
@@ -118,13 +123,13 @@ func (r *OrderRepository) ListPending(ctx context.Context, limit int) ([]models.
 }
 
 // UpdateStatus stores the status and accrual reported by the accrual system and marks the order polled.
-func (r *OrderRepository) UpdateStatus(ctx context.Context, number string, status models.OrderStatus, accrual *float64) error {
+func (r *OrderRepository) UpdateStatus(ctx context.Context, number string, status models.OrderStatus, accrual *points.Points) error {
 	const query = `
 		UPDATE orders
-		SET status = $2, accrual = $3::numeric, polled_at = now()
+		SET status = $2, accrual = $3::numeric / 100, polled_at = now()
 		WHERE number = $1`
 
-	if _, err := r.pool.Exec(ctx, query, number, status, accrual); err != nil {
+	if _, err := r.pool.Exec(ctx, query, number, status, toHundredths(accrual)); err != nil {
 		return fmt.Errorf("update order status: %w", err)
 	}
 
@@ -143,4 +148,24 @@ func (r *OrderRepository) MarkPolled(ctx context.Context, number string) error {
 	}
 
 	return nil
+}
+
+func toPoints(hundredths *int64) *points.Points {
+	if hundredths == nil {
+		return nil
+	}
+
+	accrual := points.Points(*hundredths)
+
+	return &accrual
+}
+
+func toHundredths(accrual *points.Points) *int64 {
+	if accrual == nil {
+		return nil
+	}
+
+	hundredths := accrual.Hundredths()
+
+	return &hundredths
 }

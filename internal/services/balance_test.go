@@ -7,13 +7,14 @@ import (
 	"time"
 
 	"github.com/iriscript/gofermart-loyalty/internal/models"
+	"github.com/iriscript/gofermart-loyalty/internal/points"
 	"github.com/iriscript/gofermart-loyalty/internal/storage/postgres"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestBalanceServiceGet(t *testing.T) {
-	want := models.Balance{Current: 500.5, Withdrawn: 42}
+	want := models.Balance{Current: 50050, Withdrawn: 4200}
 	repo := &fakeBalanceRepo{
 		getFn: func(context.Context, int64) (models.Balance, error) {
 			return want, nil
@@ -52,7 +53,7 @@ func TestBalanceServiceWithdrawInvalidNumber(t *testing.T) {
 }
 
 func TestBalanceServiceWithdrawInvalidSum(t *testing.T) {
-	for _, sum := range []float64{0, -1, -0.01} {
+	for _, sum := range []points.Points{0, -1, -100} {
 		repo := &fakeBalanceRepo{}
 
 		err := NewBalanceService(repo).Withdraw(context.Background(), 1, validOrderNumber, sum)
@@ -64,11 +65,11 @@ func TestBalanceServiceWithdrawInvalidSum(t *testing.T) {
 func TestBalanceServiceWithdrawSuccess(t *testing.T) {
 	repo := &fakeBalanceRepo{}
 
-	require.NoError(t, NewBalanceService(repo).Withdraw(context.Background(), 42, validOrderNumber, 99.9))
+	require.NoError(t, NewBalanceService(repo).Withdraw(context.Background(), 42, validOrderNumber, points.Points(9990)))
 	assert.Equal(t, 1, repo.withdrawCalls)
 	assert.Equal(t, int64(42), repo.gotUserID)
 	assert.Equal(t, validOrderNumber, repo.gotOrderNumber)
-	assert.InDelta(t, 99.9, repo.gotSum, 1e-9)
+	assert.Equal(t, points.Points(9990), repo.gotSum)
 }
 
 func TestBalanceServiceWithdrawErrorMapping(t *testing.T) {
@@ -84,7 +85,7 @@ func TestBalanceServiceWithdrawErrorMapping(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := &fakeBalanceRepo{
-				withdrawFn: func(context.Context, int64, string, float64) error {
+				withdrawFn: func(context.Context, int64, string, points.Points) error {
 					return tt.repoErr
 				},
 			}
@@ -98,7 +99,7 @@ func TestBalanceServiceWithdrawErrorMapping(t *testing.T) {
 func TestBalanceServiceWithdrawUnknownRepositoryError(t *testing.T) {
 	repoErr := errors.New("boom")
 	repo := &fakeBalanceRepo{
-		withdrawFn: func(context.Context, int64, string, float64) error {
+		withdrawFn: func(context.Context, int64, string, points.Points) error {
 			return repoErr
 		},
 	}
@@ -112,7 +113,7 @@ func TestBalanceServiceWithdrawUnknownRepositoryError(t *testing.T) {
 
 func TestBalanceServiceListWithdrawals(t *testing.T) {
 	want := []models.Withdrawal{
-		{OrderNumber: validOrderNumber, Sum: 10, ProcessedAt: time.Now()},
+		{OrderNumber: validOrderNumber, Sum: 1000, ProcessedAt: time.Now()},
 	}
 	repo := &fakeBalanceRepo{
 		listWithdrawalsFn: func(context.Context, int64) ([]models.Withdrawal, error) {

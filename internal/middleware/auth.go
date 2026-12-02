@@ -11,18 +11,19 @@ import (
 
 const userIDKey = "userID"
 
-const bearerPrefix = "Bearer "
+// BearerPrefix is the scheme prefix expected in the Authorization header.
+const BearerPrefix = "Bearer "
 
 // Auth rejects requests without a valid bearer token and stores the authenticated user ID in the context.
 func Auth(tokens *auth.TokenManager) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
-		if !strings.HasPrefix(header, bearerPrefix) {
+		if !strings.HasPrefix(header, BearerPrefix) {
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
 		}
 
-		raw := strings.TrimSpace(strings.TrimPrefix(header, bearerPrefix))
+		raw := strings.TrimSpace(strings.TrimPrefix(header, BearerPrefix))
 		if raw == "" {
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
