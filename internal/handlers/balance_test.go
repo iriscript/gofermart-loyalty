@@ -136,7 +136,7 @@ func TestBalanceHandlerWithdrawUnprocessableEntity(t *testing.T) {
 	assert.Zero(t, repo.withdrawCalls)
 }
 
-func TestBalanceHandlerWithdrawBadRequestOnNonPositiveSum(t *testing.T) {
+func TestBalanceHandlerWithdrawUnprocessableEntityOnNonPositiveSum(t *testing.T) {
 	tests := []struct {
 		name string
 		body string
@@ -152,7 +152,7 @@ func TestBalanceHandlerWithdrawBadRequestOnNonPositiveSum(t *testing.T) {
 
 			rec := doJSONRequest(t, engine, http.MethodPost, "/balance/withdraw", tt.body)
 
-			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 			assert.Zero(t, repo.withdrawCalls)
 		})
 	}
